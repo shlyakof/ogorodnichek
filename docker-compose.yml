@@ -1,0 +1,13 @@
+services:
+  ogorodnichek:
+    build: .
+    container_name: ogorodnichek_container
+    ports:
+      - 45007:5000
+    privileged: true
+    restart: always
+    environment:
+      - JAIL_TIME=300
+      - JAIL_CPU=500
+      - JAIL_MEM=256M
+      - JAIL_PIDS=512

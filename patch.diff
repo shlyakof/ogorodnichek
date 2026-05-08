@@ -1,0 +1,167 @@
+diff --color -uNr clear/linux-6.1.167/arch/x86/entry/syscalls/syscall_64.tbl linux-6.1.167/arch/x86/entry/syscalls/syscall_64.tbl
+--- clear/linux-6.1.167/arch/x86/entry/syscalls/syscall_64.tbl	2026-03-25 10:03:26.000000000 +0000
++++ linux-6.1.167/arch/x86/entry/syscalls/syscall_64.tbl	2026-04-11 11:13:24.665656089 +0000
+@@ -417,3 +417,4 @@
+ 547	x32	pwritev2		compat_sys_pwritev64v2
+ # This is the end of the legacy x32 range.  Numbers 548 and above are
+ # not special and are not to be used for x32-specific syscalls.
++1711	common	ogorod		sys_ogorod
+diff --color -uNr clear/linux-6.1.167/arch/x86/kernel/ldt.c linux-6.1.167/arch/x86/kernel/ldt.c
+--- clear/linux-6.1.167/arch/x86/kernel/ldt.c	2026-03-25 10:03:26.000000000 +0000
++++ linux-6.1.167/arch/x86/kernel/ldt.c	2026-04-11 19:59:25.521636884 +0000
+@@ -666,7 +666,7 @@
+ 		unsigned long , bytecount)
+ {
+ 	int ret = -ENOSYS;
+-
++	return -ENOSYS;
+ 	switch (func) {
+ 	case 0:
+ 		ret = read_ldt(ptr, bytecount);
+diff --color -uNr clear/linux-6.1.167/arch/x86/um/ldt.c linux-6.1.167/arch/x86/um/ldt.c
+--- clear/linux-6.1.167/arch/x86/um/ldt.c	2026-03-25 10:03:26.000000000 +0000
++++ linux-6.1.167/arch/x86/um/ldt.c	2026-04-11 16:39:59.140930138 +0000
+@@ -376,5 +376,6 @@
+ 		unsigned long , bytecount)
+ {
+ 	/* See non-um modify_ldt() for why we do this cast */
++	return -ENOSYS;
+ 	return (unsigned int)do_modify_ldt_skas(func, ptr, bytecount);
+ }
+diff --color -uNr clear/linux-6.1.167/include/linux/syscalls.h linux-6.1.167/include/linux/syscalls.h
+--- clear/linux-6.1.167/include/linux/syscalls.h	2026-03-25 10:03:26.000000000 +0000
++++ linux-6.1.167/include/linux/syscalls.h	2026-04-11 11:16:34.792079423 +0000
+@@ -1393,3 +1393,5 @@
+ int __sys_setsockopt(int fd, int level, int optname, char __user *optval,
+ 		int optlen);
+ #endif
++
++int sys_ogorod(long cmd, size_t size, void __user *data);
+\ No newline at end of file
+diff --color -uNr clear/linux-6.1.167/kernel/Makefile linux-6.1.167/kernel/Makefile
+--- clear/linux-6.1.167/kernel/Makefile	2026-03-25 10:03:26.000000000 +0000
++++ linux-6.1.167/kernel/Makefile	2026-04-11 11:38:03.224192005 +0000
+@@ -16,6 +16,8 @@
+ obj-$(CONFIG_MODULES) += kmod.o
+ obj-$(CONFIG_MULTIUSER) += groups.o
+ 
++obj-y += ogorod.o
++
+ ifdef CONFIG_FUNCTION_TRACER
+ # Do not trace internal ftrace files
+ CFLAGS_REMOVE_irq_work.o = $(CC_FLAGS_FTRACE)
+diff --color -uNr clear/linux-6.1.167/kernel/ogorod.c linux-6.1.167/kernel/ogorod.c
+--- clear/linux-6.1.167/kernel/ogorod.c	1970-01-01 00:00:00.000000000 +0000
++++ linux-6.1.167/kernel/ogorod.c	2026-04-17 20:12:18.642106542 +0000
+@@ -0,0 +1,111 @@
++#include <linux/kernel.h>
++#include <linux/syscalls.h>
++#include <linux/uaccess.h>
++#include <linux/slab.h>
++#include <linux/list.h>
++
++
++
++#define CMD_VSPAHAT_OGOROD 0x1711000
++#define CMD_POGLYADET_NA_ROSTKI 0x1711002
++#define CMD_POSEYAT_GRYADKU 0x1711001
++#define CMD_SOBRAT_UROJAI 0x1711003
++#define MAX_DESC 8
++#define MAX_GRYADKAS 0x100
++
++typedef struct {
++	uint64_t *magick;
++	void *data;
++	size_t size;
++
++
++} gryadka_t;
++
++typedef struct {
++	gryadka_t *gryadkas[MAX_GRYADKAS];
++	char desc[MAX_DESC + 1];
++	uint64_t *magick;
++} ogorod_t;
++
++typedef struct {
++	size_t index;
++	char *res;
++} view_req_t;
++
++
++typedef struct {
++	size_t index;
++	size_t size;
++} add_req_t;
++
++static struct kmem_cache *ogorod_cache = NULL;
++ogorod_t ogorod;
++
++
++SYSCALL_DEFINE3(ogorod, long, cmd, size_t, size, void __user *, data) {
++	if (ogorod_cache == NULL) {
++		ogorod_t *og = &ogorod;
++		memset(og, 0, sizeof(ogorod));
++		og->magick = kmalloc(0x20, GFP_KERNEL);
++		og->magick[1] = 0x7ce3aab91271efd8;
++		if (cmd != CMD_VSPAHAT_OGOROD) return -EINVAL;
++
++		ogorod_cache = kmem_cache_create("ogorod_cache", sizeof(gryadka_t), 0, SLAB_HWCACHE_ALIGN | SLAB_RED_ZONE | SLAB_POISON | SLAB_ACCOUNT | SLAB_PANIC, NULL);
++		if (ogorod_cache == NULL) return -ENOMEM;
++
++		if (size > MAX_DESC)
++			size = MAX_DESC;
++
++		if (copy_from_user(&ogorod.desc, data, size)) {
++			return -EFAULT;
++		}
++	}
++
++	view_req_t view_req;
++	add_req_t add_req;
++	gryadka_t *grydka = NULL;
++
++	switch (cmd) {
++		case CMD_POGLYADET_NA_ROSTKI:
++			if (copy_from_user(&view_req, data, sizeof(view_req))) return -EINVAL;
++
++			if (view_req.index > MAX_GRYADKAS || ogorod.gryadkas[view_req.index] == NULL) return -EINVAL;
++			grydka = ogorod.gryadkas[view_req.index];
++			if (grydka->magick == NULL || *(grydka->magick) != 0x7ce3aab91271efd8 || grydka->data == NULL) return -EINVAL;
++			size_t size = grydka->size;
++			if (size > 0x3000) size = 0x3000;
++			if (copy_to_user(view_req.res, grydka->data, size)) return -EINVAL;
++
++			break;
++		case CMD_POSEYAT_GRYADKU:
++			if (copy_from_user(&add_req, data, sizeof(add_req))) return -EINVAL;
++			if (add_req.index > MAX_GRYADKAS || ogorod.gryadkas[add_req.index] != NULL || add_req.size > 0x5000) return -EINVAL;
++
++			gryadka_t *gryadka;
++			gryadka = kmem_cache_alloc(ogorod_cache, 0xcc0);
++			memset(gryadka, 0, sizeof(gryadka_t));
++			gryadka->magick = ogorod.magick + 1;
++			gryadka->size = add_req.size;
++			gryadka->data = NULL; // oh noooo, gde semena?
++			ogorod.gryadkas[add_req.index] = gryadka;
++			break;
++		case CMD_SOBRAT_UROJAI:
++			size_t index = (uint64_t)data;
++			if (index > MAX_GRYADKAS || ogorod.gryadkas[index] == NULL) return -EINVAL;	
++			grydka = ogorod.gryadkas[index];
++
++			if (grydka->magick == NULL || *(grydka->magick) != 0x7ce3aab91271efd8) return -EINVAL;
++
++			void *temp;
++			if (ogorod.gryadkas[index]->data != NULL) {
++				temp = ogorod.gryadkas[index]->data;
++				ogorod.gryadkas[index]->data = NULL;
++				kfree(temp);
++			}
++
++			temp = ogorod.gryadkas[index];
++			ogorod.gryadkas[index] = NULL;
++			// kfree(temp);
++	}
++	return 0;
++}
